@@ -146,6 +146,10 @@ has an existing handler.
 | GET | `/js/**`, `/css/**` | `public` | Static client resources. |
 | OPTIONS | `/**` | `public` | Technical preflight handling only; does not authorize the actual business request or guarantee that a particular origin passes CORS policy. |
 | GET | `/dev/ping` | `public` (dev profile only) | Development connectivity check in `DevPingController`; not a production API. |
+| GET | `/admin/posted-assets`, `/admin/posted-assets/content` | `administration` | Read assets stored in Postgres, including the posted body. Does not grant DCP write access. |
+| POST | `/admin/posted-assets` | `administration` | An application administrator stores a verifiable credential or presentation. The machine `POST /assets` API stays DCP-only. A DCP presentation response is refused. |
+| GET | `/admin/query/info` | `administration` | Active graph query backend for an administrator. |
+| POST | `/admin/query` | `administration` | Read-only graph query for an administrator. Write queries are rejected. |
 
 `/api/auth/oid4vp/**` is reserved for `bootstrap-protocol`. On this branch there
 are no corresponding controller operations and the security chain denies access.
@@ -153,7 +157,7 @@ The OID4VP implementation must add its concrete method/path pairs to this
 inventory when integrated; the reserved prefix is not an implemented bootstrap
 flow. Bootstrap credentials must remain insufficient for machine operations.
 
-The portal is a separate application. Its login restriction is a separate part
+The admin dashboard is a separate application. Its login restriction is a separate part
 of strip D and is not represented as a catalogue server operation here.
 
 ## Relationship to the running security configuration
@@ -223,5 +227,5 @@ endpoint-classification acceptance criterion is complete for this branch.
 Incoming authentication is exercised separately by `DcpMachineSecurityTest` for
 every listed machine operation. It uses real SI signature/replay validation and
 membership policy, with external services and VC/VP verification isolated. Real
-wallet/Credential Service interoperability and the remaining bootstrap/portal
+wallet/Credential Service interoperability and the remaining bootstrap and admin-dashboard
 parts of strip D are separate work.

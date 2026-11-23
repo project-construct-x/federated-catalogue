@@ -7,7 +7,7 @@ Deploys the full Federated Catalogue stack to Kubernetes.
 | Component      | Image                                                        | Port |
 |----------------|--------------------------------------------------------------|------|
 | fc-service     | `ghcr.io/project-construct-x/federated-catalogue/fc-service-server` | 8081 |
-| fc-demo-portal | `ghcr.io/project-construct-x/federated-catalogue/fc-demo-portal`    | 8088 |
+| fc-admin-dashboard | `ghcr.io/project-construct-x/federated-catalogue/fc-admin-dashboard` | 8080 |
 | Keycloak       | `quay.io/keycloak/keycloak` (sub-chart: `keycloakx`)                | 8080 |
 | PostgreSQL     | `postgres`                                                          | 5432 |
 | Fuseki         | `ghcr.io/project-construct-x/federated-catalogue/fc-fuseki`         | 3030 |
@@ -63,7 +63,6 @@ Edit the `hosts` section at the top of `values.yaml`:
 hosts:
   fcService: "fc-server.<EXTERNAL-IP>.sslip.io"
   keycloak:  "key-server.<EXTERNAL-IP>.sslip.io"
-  portal:    "fc-demo-portal.<EXTERNAL-IP>.sslip.io"
 ```
 
 Templates derive hostnames from `hosts.*`. Also update the matching literal strings in
@@ -79,7 +78,8 @@ kubectl apply -f deployment/cert-manager/clusterissuer.yaml
 ### 5. Create namespace and out-of-band secrets
 
 The Keycloak OAuth2 client secret is not managed by Helm. Its value must match the `secret` field of the
-`federated-catalogue` client in `fc-realm.json` (currently `**********`):
+confidential `federated-catalogue-service` client in `fc-realm.json` (currently `**********`). The public
+`federated-catalogue` client is only for browser login and cannot hold the service account:
 
 ```bash
 kubectl create namespace federated-catalogue
@@ -92,6 +92,7 @@ kubectl create secret generic fc-keycloak-client-secret \
 ### 6. Pull chart dependencies
 
 ```bash
+helm repo add codecentric https://codecentric.github.io/helm-charts --force-update
 helm dependency build deployment/helm/fc-service
 ```
 
@@ -113,7 +114,7 @@ helm upgrade --install fc-service deployment/helm/fc-service \
 kubectl get pods -n federated-catalogue
 ```
 
-All five pods should reach `Running` / `1/1`. Fuseki and fc-service take ~60 s to pass their readiness probes. On first start, Fuseki waits for its PVC to be provisioned — allow extra time on cold start.
+All four pods should reach `Running` / `1/1`. Fuseki and fc-service take ~60 s to pass their readiness probes. On first start, Fuseki waits for its PVC to be provisioned — allow extra time on cold start. The admin dashboard is off unless `dashboard.enabled` is set.
 
 ---
 
@@ -124,8 +125,8 @@ Replace `<EXTERNAL-IP>` with the configured IP:
 | Service        | URL                                                      |
 |----------------|----------------------------------------------------------|
 | fc-service API | `https://fc-server.<EXTERNAL-IP>.sslip.io`               |
+| Admin dashboard | `https://fc-server.<EXTERNAL-IP>.sslip.io/dashboard`     |
 | Keycloak admin | `https://key-server.<EXTERNAL-IP>.sslip.io/auth`         |
-| fc-demo-portal | `https://fc-demo-portal.<EXTERNAL-IP>.sslip.io`          |
 
 TLS certificates are issued automatically by Let's Encrypt via HTTP-01 challenge. Allow a minute after first deploy for certificates to be provisioned.
 
@@ -285,16 +286,17 @@ Deploy the `dev` GHCR images to the Construct-X STACKIT cluster with the stage o
 under [`../extra-stages/construct-x-dev.yaml`](../extra-stages/construct-x-dev.yaml):
 
 ```bash
+helm repo add codecentric https://codecentric.github.io/helm-charts --force-update
 helm dependency build deployment/helm/fc-service
 helm upgrade --install fc-service deployment/helm/fc-service \
-  --kube-context construct-x-dev \
-  --namespace dev-01 \
+  --kube-context construct-x-stag \
+  --namespace federated-catalogue \
   -f deployment/helm/fc-service/values.yaml \
   -f deployment/helm/extra-stages/construct-x-dev.yaml \
   --server-side=true --force-conflicts
 ```
 
-CI runs the same deploy on every push to `dev` (see `.github/workflows/docker-build.yml`).
+CI runs the same deploy on every push to `dev` (see `.github/workflows/docker-build.yml`). The cluster credentials for that job are the `KUBE_CONFIG` secret; encode the kubeconfig as described in [docs/ci-cd.md](../../../docs/ci-cd.md).
 
 ## Upgrading an existing release
 
@@ -323,7 +325,7 @@ The Keycloak OAuth2 client secret (`fc-keycloak-client-secret`) is intentionally
 
 ## Security context
 
-`fc-service` and `fc-demo-portal` run hardened:
+`fc-service` runs hardened:
 - UID 1000, non-root
 - `readOnlyRootFilesystem: true`
 - All Linux capabilities dropped
