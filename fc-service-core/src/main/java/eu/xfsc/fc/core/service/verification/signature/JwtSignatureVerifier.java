@@ -85,6 +85,11 @@ public class JwtSignatureVerifier {
    * @throws VerificationException if signature verification fails or the key is not trusted
    */
   public Validator verify(String compactJwt) {
+    return verify(compactJwt, null);
+  }
+
+  /** Verifies with a signer established by the calling protocol, never by the JWT kid. */
+  public Validator verify(String compactJwt, String expectedSigner) {
     SignedJWT signedJwt = parseJwt(compactJwt);
     JWSHeader header = signedJwt.getHeader();
 
@@ -101,10 +106,14 @@ public class JwtSignatureVerifier {
     JWTClaimsSet claims = parseClaims(signedJwt);
 
     // iss guard
-    if (claims.getIssuer() == null) {
+    if (claims.getIssuer() == null && expectedSigner == null) {
       throw new ClientException("JWT missing 'iss' claim");
     }
-    String iss = claims.getIssuer();
+    if (expectedSigner != null && (!expectedSigner.startsWith("did:")
+        || (claims.getIssuer() != null && !expectedSigner.equals(claims.getIssuer())))) {
+      throw new VerificationException("JWT signer does not match protocol identity");
+    }
+    String iss = expectedSigner != null ? expectedSigner : claims.getIssuer();
 
     // exp/nbf check (0s leeway, absent exp is valid per JWT spec)
     try {

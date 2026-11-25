@@ -73,7 +73,7 @@ public class DcpVerifierService {
     // Enforce structure and holder/issuer constraints. The caller verifies signatures and
     // extracts the identity; generic claim extraction is unnecessary here and rejects valid
     // JWT credentials whose claims are nested under "vc" in EECC DCP 1.0.0.
-    definition.assertResponseMatches(response);
+    definition.assertResponseMatches(DcpEnvelopedPresentationVerifier.queryView(response));
 
     log.debug("pullPresentations; purpose={}, holderDid={}, presentations={}",
         effectivePurpose, holderDid,

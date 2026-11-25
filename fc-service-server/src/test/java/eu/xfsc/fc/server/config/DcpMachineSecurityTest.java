@@ -406,8 +406,10 @@ class DcpMachineSecurityTest {
     @Bean DcpVerifierService verifier(SelfIssuedIdTokenValidator validator) {
       return new DcpVerifierService(validator, discovery(), definitions(), tokens(), client());
     }
-    @Bean DcpMachineAuthenticationService authentication(DcpVerifierService verifier) {
-      return new DcpMachineAuthenticationService(verifier, verification(), properties());
+    @Bean DcpMachineAuthenticationService authentication(DcpVerifierService verifier, DidDocumentResolver resolver) {
+      return new DcpMachineAuthenticationService(verifier, verification(), properties(),
+          new eu.xfsc.fc.core.service.dcp.DcpEnvelopedPresentationVerifier(
+              new eu.xfsc.fc.core.service.verification.signature.JwtSignatureVerifier(resolver)));
     }
     @Bean ProbeController probe() { return new ProbeController(); }
   }

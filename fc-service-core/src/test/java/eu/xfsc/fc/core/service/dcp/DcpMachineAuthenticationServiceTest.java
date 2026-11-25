@@ -46,7 +46,8 @@ class DcpMachineAuthenticationServiceTest {
   private final VerificationService verification = mock(VerificationService.class);
   private final DcpProperties properties = new DcpProperties();
   private final DcpMachineAuthenticationService service =
-      new DcpMachineAuthenticationService(verifier, verification, properties);
+      new DcpMachineAuthenticationService(verifier, verification, properties,
+          new DcpEnvelopedPresentationVerifier(mock(eu.xfsc.fc.core.service.verification.signature.JwtSignatureVerifier.class)));
 
   @BeforeEach
   void configure() {

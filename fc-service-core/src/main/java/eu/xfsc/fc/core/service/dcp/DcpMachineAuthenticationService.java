@@ -39,6 +39,7 @@ public class DcpMachineAuthenticationService {
   private final DcpVerifierService verifier;
   private final VerificationService verification;
   private final DcpProperties properties;
+  private final DcpEnvelopedPresentationVerifier envelopedVerifier;
 
   /**
    * Requires one unambiguous membership presentation, a configured issuer and audience,
@@ -60,6 +61,9 @@ public class DcpMachineAuthenticationService {
         throw new IllegalArgumentException("Exactly one membership presentation required");
       }
       JsonNode presentation = presentations.getFirst();
+      if (DcpEnvelopedPresentationVerifier.supports(presentation)) {
+        return envelopedVerifier.verify(presentation, pulled.holderDid(), issuer, properties.getAudience());
+      }
       if (!presentation.isTextual()
           || !pulled.holderDid().equals(SignedJWT.parse(presentation.asText()).getJWTClaimsSet().getIssuer())) {
         throw new IllegalArgumentException("Signed holder presentation required");
