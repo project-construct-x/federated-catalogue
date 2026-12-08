@@ -46,6 +46,7 @@ interface DragPan {
   y: number;
 }
 
+let parent: Record<string, string> = {};
 const props = defineProps<{
   nodes: CanvasNode[];
   edges: CanvasEdge[];
@@ -169,11 +170,38 @@ onUnmounted(() => {
   svg.value?.removeEventListener("wheel", onWheel);
 });
 
+function find(x: string): string {
+  if (parent[x] === x) {
+    return x;
+  }
+  return parent[x] = find(parent[x]!);
+}
+
+function unionSet(x: string, y: string) {
+  const rootX = find(x);
+  const rootY = find(y);
+  if (rootX !== rootY) {
+    parent[rootX] = rootY;
+  }
+}
+
+function findGroups() {
+  parent = {};
+  props.nodes.forEach((node) => parent[node.id] = node.id);
+  props.edges.forEach((edge) => unionSet(edge.source, edge.target));
+}
+
+function isEqualGroup(aId: string, bId: string) {
+  return find(aId) === find(bId);
+}
+
+
 function layoutFresh() {
   const focus = props.nodes.find((node) => node.id === props.focusId);
   const resources = props.nodes.filter((node) => node.kind === "resource" && node.id !== props.focusId);
   const literals = props.nodes.filter((node) => node.kind === "literal");
   const next: Body[] = [];
+  findGroups();
   if (focus) next.push(bodyAt(focus.id, 0, 0));
   const resourceRing = Math.max(150, Math.min(250, 130 + resources.length * 16));
   resources.forEach((node, index) => {
@@ -262,8 +290,8 @@ function step(dt: number) {
         dy = 0;
         dist = 1;
       }
-      if (dist < 240) {
-        const force = ((78 * 78) / (dist * dist)) * 0.07 * dt;
+      if (dist < 240 || (!isEqualGroup(a.id, b.id) && dist < 700)) {
+        const force = (15 * (78 * 78) / (dist * dist)) * 0.07 * dt;
         const ux = dx / dist;
         const uy = dy / dist;
         a.vx -= ux * force;
