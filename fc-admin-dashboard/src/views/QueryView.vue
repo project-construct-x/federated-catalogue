@@ -20,7 +20,9 @@ const headers = computed(() => {
   for (const item of results.value?.items ?? []) {
     Object.keys(item).forEach((key) => keys.add(key));
   }
-  return [...keys].map((key) => ({ title: key, key }));
+  return [...keys]
+      .sort((a, b) => a.localeCompare(b))
+      .map((key) => ({ title: key, key }));
 });
 
 const rows = computed(() =>
@@ -31,6 +33,10 @@ const rows = computed(() =>
 );
 
 const rowCount = computed(() => results.value?.totalCount ?? results.value?.items?.length ?? 0);
+
+const canRun = computed(() => {
+  return !loading.value && !running.value && !!info.value?.enabled && query.value.trim().length > 0;
+});
 
 onMounted(async () => {
   try {
@@ -57,18 +63,40 @@ function loadExample(example: QueryExample, clearError = true) {
   if (clearError) error.value = "";
 }
 
+function toUiError(cause: unknown): string {
+  if (!(cause instanceof ApiError)) return "The query failed.";
+  if (cause.status === 401) return "Session expired. Please sign in again.";
+  if (cause.status === 403) return "You are not allowed to run graph queries.";
+  if (cause.status === 422) return "Query rejected. Please check syntax and supported language.";
+  return cause.message || "The query failed.";
+}
+
+function onQueryKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && canRun.value) {
+    event.preventDefault();
+    void run();
+  }
+}
+
 async function run() {
   if (!info.value?.contentType) {
     error.value = "The graph backend is not available.";
     return;
   }
+
+  const trimmed = query.value.trim();
+  if (!trimmed) {
+    error.value = "Please enter a query.";
+    return;
+  }
+
   running.value = true;
   error.value = "";
   results.value = null;
   try {
-    results.value = await apiPost<QueryResults>("/admin/query", query.value, info.value.contentType);
+    results.value = await apiPost<QueryResults>("/admin/query", trimmed, info.value.contentType);
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : "The query failed.";
+    error.value = toUiError(cause);
   } finally {
     running.value = false;
   }
@@ -79,7 +107,12 @@ function formatValue(value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
-  return JSON.stringify(value);
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "[unserializable value]";
+  }
 }
 </script>
 
@@ -130,8 +163,8 @@ function formatValue(value: unknown): string {
     </div>
     <p v-if="selected" class="text-body-2 text-medium-emphasis mb-4">{{ selected.hint }}</p>
 
-    <v-textarea v-model="query" label="Query" auto-grow rows="8" class="query-text mb-2" />
-    <v-btn color="primary" :loading="running" :disabled="!info?.enabled" @click="run">Run query</v-btn>
+    <v-textarea v-model="query" label="Query" auto-grow rows="8" class="query-text mb-2"  @keydown="onQueryKeydown"/>
+    <v-btn color="primary" :loading="running" :disabled="!canRun" @click="run">Run query</v-btn>
     <v-alert v-if="error" type="warning" variant="tonal" class="my-4" :text="error" />
     <div v-if="results" class="mt-4">
       <div class="text-body-2 text-medium-emphasis mb-2 d-inline-flex align-center">
